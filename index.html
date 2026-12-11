@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#05070a">
+<title>I Love You ❤️</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden}
+body{background:#05070a;color:#fff;font-family:system-ui,-apple-system,Segoe UI,sans-serif;display:grid;place-items:center}
+canvas{position:fixed;inset:0;width:100%;height:100%;opacity:.55}
+.scene{position:relative;z-index:1;width:min(92vw,520px);height:min(88vh,680px);display:grid;place-items:center}
+.heart-wrap{position:relative;width:min(65vw,310px);aspect-ratio:1;display:grid;place-items:center;animation:beat 1.35s infinite ease-in-out;filter:drop-shadow(0 0 18px #ff167c) drop-shadow(0 0 48px #f00065)}
+.heart{position:absolute;width:70%;height:70%;background:linear-gradient(145deg,#ff8ac0 0%,#ff2586 38%,#b90050 100%);transform:rotate(-45deg);border-radius:12% 0 12% 0}
+.heart:before,.heart:after{content:"";position:absolute;width:100%;height:100%;background:inherit;border-radius:50%}
+.heart:before{top:-50%;left:0}.heart:after{left:50%;top:0}
+.shine{position:absolute;z-index:2;width:56%;height:56%;border:1px solid #ffd4e7;border-radius:50%;box-shadow:inset 0 0 22px #fff5,0 0 24px #fff6}
+.words{position:relative;z-index:3;text-align:center;text-shadow:0 0 9px #fff,0 0 22px #ff4d9c;font-weight:800;font-size:clamp(24px,7vw,43px);letter-spacing:1px}
+.words small{display:block;font-size:clamp(12px,3vw,17px);letter-spacing:4px;margin-top:5px}
+.subtitle{position:absolute;bottom:8%;text-align:center;color:#ffc5dc;letter-spacing:3px;font-size:12px;text-shadow:0 0 12px #ff2586;animation:glow 2s infinite alternate}
+.spark{position:absolute;width:4px;height:4px;border-radius:50%;background:#fff;box-shadow:0 0 10px 3px #ff5da8;animation:twinkle 2s infinite ease-in-out}
+@keyframes beat{0%,100%{transform:scale(1)}15%{transform:scale(1.07)}30%{transform:scale(1)}45%{transform:scale(1.04)}60%{transform:scale(1)}}
+@keyframes twinkle{0%,100%{opacity:.15;transform:scale(.5)}50%{opacity:1;transform:scale(1.6)}}
+@keyframes glow{from{opacity:.55}to{opacity:1}}
+</style>
+</head>
+<body>
+<canvas id="matrix"></canvas>
+<main class="scene" aria-label="Romantic animated heart">
+  <div class="heart-wrap">
+    <div class="heart"></div><div class="shine"></div>
+    <div class="words">I Love You<small>FOREVER ❤️</small></div>
+  </div>
+  <div class="subtitle">YOU ARE MY SPECIAL ONE ✨</div>
+</main>
+<script>
+const c=document.getElementById('matrix'),ctx=c.getContext('2d');
+let w,h,cols,drops;const chars='01アイウエオカキクケコサシスセソLOVE';
+function resize(){w=c.width=innerWidth;h=c.height=innerHeight;cols=Math.ceil(w/18);drops=Array(cols).fill(1)}
+addEventListener('resize',resize);resize();
+function draw(){ctx.fillStyle='rgba(5,7,10,.12)';ctx.fillRect(0,0,w,h);ctx.fillStyle='#16b86a';ctx.font='14px monospace';
+for(let i=0;i<drops.length;i++){const t=chars[Math.floor(Math.random()*chars.length)];ctx.fillText(t,i*18,drops[i]*18);if(drops[i]*18>h&&Math.random()>.975)drops[i]=0;drops[i]++}}
+setInterval(draw,55);
+const scene=document.querySelector('.scene');
+for(let i=0;i<34;i++){let s=document.createElement('i');s.className='spark';s.style.left=Math.random()*100+'%';s.style.top=Math.random()*100+'%';s.style.animationDelay=Math.random()*2+'s';scene.appendChild(s)}
+</script>
+</body>
+</html>
