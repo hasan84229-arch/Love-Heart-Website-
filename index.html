@@ -1,84 +1,75 @@
 <!doctype html>
-<html lang="en">
-<head>
+<html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#030104"><title>I Love You</title>
 <style>
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#030104}
-#matrix,#heart{position:fixed;inset:0;width:100%;height:100%;display:block}
-#matrix{z-index:0}#heart{z-index:1}
-#start{position:fixed;z-index:3;left:50%;bottom:6%;transform:translateX(-50%);border:1px solid #ff9bc4;background:#180610eF;color:#ffe5ef;padding:12px 18px;border-radius:24px;font:bold 12px Arial;letter-spacing:1px;box-shadow:0 0 14px #ff287766}
-#start.hidden{display:none}
-</style></head>
-<body>
-<canvas id="matrix"></canvas><canvas id="heart"></canvas>
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#start{position:fixed;z-index:2;left:50%;bottom:6%;transform:translateX(-50%);border:1px solid #ff9bc4;background:#180610;color:#ffe5ef;padding:12px 18px;border-radius:24px;font:bold 12px Arial;letter-spacing:1px}
+#start.hide{display:none}
+</style></head><body>
+<canvas id="screen"></canvas>
 <button id="start">▶ TAP TO START SONG</button>
-<audio id="song" src="background.mp3" preload="auto" loop></audio>
+<audio id="song" src="background.mp3" preload="none" loop></audio>
 <script>
 (()=>{
-const reduceMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const mc=document.getElementById('matrix'),m=mc.getContext('2d',{alpha:false});
-const hc=document.getElementById('heart'),c=hc.getContext('2d');
-let W=innerWidth,H=innerHeight,D=Math.min(devicePixelRatio||1,1.25),cols=0,drops=[],pts=[],scale=1;
-function heartInside(x,y){return (x*x+y*y-1)**3-x*x*y*y*y<=0}
+const cv=document.getElementById('screen'),ctx=cv.getContext('2d',{alpha:false});
+const btn=document.getElementById('start'),audio=document.getElementById('song');
+let w=0,h=0,dpr=1,heart=[],rain=[],last=0,frame=0,started=performance.now();
+const langs=['I love you','Te amo','Je t’aime','Ti amo','愛してる','Ich liebe dich','Я тебя люблю','Ami tomake bhalobashi'];
+function inside(x,y){return (x*x+y*y-1)**3-x*x*y*y*y<=0}
 function resize(){
- W=innerWidth;H=innerHeight;D=Math.min(devicePixelRatio||1,1.25);
- for(const cv of [mc,hc]){cv.width=Math.round(W*D);cv.height=Math.round(H*D)}
- m.setTransform(D,0,0,D,0,0);c.setTransform(D,0,0,D,0,0);
- cols=Math.ceil(W/23);drops=Array.from({length:cols},()=>Math.random()*-H/23);
- scale=Math.min(W*.37,H*.39);pts=[];
- // Precompute a modest number of particles once, not on every frame.
- for(let y=-1.12;y<=1.12;y+=.045)for(let x=-1.12;x<=1.12;x+=.045)if(heartInside(x,y))pts.push({x:x*scale,y:-y*scale,phase:Math.random(),r:.8+Math.random()*1.2,tint:Math.random()});
+ w=innerWidth;h=innerHeight;dpr=Math.min(devicePixelRatio||1,.7);
+ cv.width=Math.floor(w*dpr);cv.height=Math.floor(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);
+ let sc=Math.min(w*.36,h*.36);heart=[];
+ // Sparse, fixed particles: calculated only once on resize.
+ for(let y=-1.08;y<=1.08;y+=.075)for(let x=-1.08;x<=1.08;x+=.075)if(inside(x,y))heart.push({x:x*sc,y:-y*sc,k:Math.random(),r:1+Math.random()});
+ rain=Array.from({length:Math.ceil(w/34)},()=>Math.random()*h);
 }
 addEventListener('resize',resize);resize();
-const glyph='01LOVE愛アイウエオ';
-const words=['I love you','Te amo','Je t’aime','Ti amo','愛してる','Ich liebe dich','Я тебя люблю','Ani tomake bhalobashi'];
-const began=performance.now();let last=0,frame=0;
-function render(now){
- if(now-last<33){requestAnimationFrame(render);return}last=now;frame++;
- const t=(now-began)/1000,cx=W/2,cy=H*.48;
- // Matrix background: fewer columns and only update every other frame.
- m.fillStyle='rgba(3,1,4,.20)';m.fillRect(0,0,W,H);m.font='11px monospace';
- if(frame%2===0)for(let i=0;i<cols;i++){
-   const ch=glyph[(Math.random()*glyph.length)|0];
-   m.fillStyle=(i%7===0)?'#d94a80':'#70143d';m.fillText(ch,i*23,drops[i]*23);
-   if(drops[i]*23>H&&Math.random()>.975)drops[i]=0;drops[i]+=.7;
+function draw(now){
+ requestAnimationFrame(draw);
+ if(now-last<50)return; // cap work to 20 fps on slower phones
+ last=now;frame++;
+ const t=(now-started)/1000,cx=w/2,cy=h*.48,sc=Math.min(w*.36,h*.36);
+ ctx.fillStyle='#030104';ctx.fillRect(0,0,w,h);
+ // Lightweight matrix rain, updated only on alternate frames.
+ if(frame%2===0){
+  ctx.font='10px monospace';
+  for(let i=0;i<rain.length;i++){
+   let y=rain[i];ctx.fillStyle=i%5===0?'#a52b5c':'#4c102d';
+   ctx.fillText('01愛'[Math.floor(Math.random()*3)],i*34,y);
+   rain[i]=y>h?0:y+8;
+  }
  }
- c.clearRect(0,0,W,H);
- // Opening "I Love You" text, then particles gather into a heart.
- if(t<2.8){
-   const a=Math.min(1,t/1.25);c.save();c.textAlign='center';c.textBaseline='middle';
-   c.font=`bold ${Math.min(54,W*.13)}px Arial`;c.shadowColor='#ff65a8';c.shadowBlur=14;c.fillStyle='#ffe1ed';c.globalAlpha=.35+.65*a;
-   c.fillText('I Love You',cx,cy);c.restore();
-   for(let i=0;i<65;i++){const ang=i*2.4,rad=(1-a)*Math.min(W,H)*.19;c.fillStyle=i%4?'#ff73ad':'#fff0f7';c.fillRect(cx+Math.cos(ang)*rad,cy+Math.sin(ang)*rad,2,2)}
+ // Opening title
+ if(t<2.7){
+  ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.font='bold '+Math.min(48,w*.12)+'px Arial';ctx.shadowColor='#ff65a8';ctx.shadowBlur=10;
+  ctx.fillStyle='#ffe1ed';ctx.globalAlpha=Math.min(1,.35+t*.6);ctx.fillText('I Love You',cx,cy);ctx.restore();
  }
- const progress=Math.max(0,Math.min(1,(t-1.1)/3.6));
- if(progress>0){
-   c.save();c.translate(cx,cy);
-   for(let i=0;i<pts.length;i++){
-     const p=pts[i];if(p.phase>progress)continue;
-     c.globalAlpha=.48+.45*Math.sin(t*3+i*.17)**2;
-     c.fillStyle=p.tint>.9?'#ffe5ef':(p.tint>.45?'#ff77ad':'#d72c70');
-     c.fillRect(p.x,p.y,p.r*1.5,1.5);
-   }
-   c.globalAlpha=1;
-   // inexpensive scanlines, clipped by testing the heart outline at a coarse interval
-   for(let yy=-1.02;yy<=1.02;yy+=.055){
-     let left=1.2,right=-1.2;
-     for(let xx=-1.15;xx<=1.15;xx+=.025)if(heartInside(xx,yy)){left=Math.min(left,xx);right=Math.max(right,xx)}
-     if(left<right){c.fillStyle='rgba(255,143,190,.20)';c.fillRect(left*scale,-yy*scale,(right-left)*scale,1)}
-   }
-   if(t>4.8){
-     c.textAlign='center';c.textBaseline='middle';c.font=`bold ${Math.max(8,W*.018)}px monospace`;c.shadowColor='#ff438e';c.shadowBlur=5;
-     words.forEach((s,i)=>{const yy=(-.67+i*.19)*scale;c.fillStyle=i%2?'#ffb4d1':'#ffe5ef';c.fillText(s,0,yy,scale*1.55)});
-     c.font=`bold ${Math.min(39,W*.095)}px Arial`;c.fillStyle='#fff0f6';c.shadowBlur=12;c.fillText('I Love You',0,scale*.06,scale*1.45);
-   }
-   c.restore();
+ // Heart assembles, then gently pulses.
+ const p=Math.max(0,Math.min(1,(t-1)/3.5));
+ if(p>0){
+  const pulse=1+Math.sin(t*2.2)*.012;
+  ctx.save();ctx.translate(cx,cy);ctx.scale(pulse,pulse);
+  for(let i=0;i<heart.length;i++){
+   const q=heart[i];if(q.k>p)continue;
+   ctx.globalAlpha=.65+.3*Math.sin(t*2+i*.2);
+   ctx.fillStyle=q.k>.82?'#ffe5ef':(q.k>.4?'#ff77ad':'#d72c70');
+   ctx.fillRect(q.x,q.y,q.r,1.5);
+  }
+  ctx.globalAlpha=1;
+  if(t>4.6){
+   ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold '+Math.max(8,w*.017)+'px monospace';
+   langs.forEach((v,i)=>{ctx.fillStyle=i%2?'#ffb4d1':'#ffe5ef';ctx.fillText(v,0,(-.62+i*.16)*sc,sc*1.55)});
+   ctx.font='bold '+Math.min(34,w*.085)+'px Arial';ctx.shadowColor='#ff438e';ctx.shadowBlur=8;ctx.fillStyle='#fff0f6';
+   ctx.fillText('I Love You',0,.08*sc,sc*1.4);
+  }
+  ctx.restore();
  }
- requestAnimationFrame(render);
 }
-requestAnimationFrame(render);
-const audio=document.getElementById('song'),button=document.getElementById('start');
-button.addEventListener('click',async()=>{try{await audio.play();button.classList.add('hidden')}catch(e){button.textContent='TAP AGAIN TO PLAY SONG'}});
+requestAnimationFrame(draw);
+btn.addEventListener('click',async()=>{try{await audio.play();btn.classList.add('hide')}catch(e){btn.textContent='TAP AGAIN TO PLAY SONG'}});
 })();
 </script></body></html>
