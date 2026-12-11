@@ -8,29 +8,31 @@
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#030106}
-body{touch-action:manipulation}
-#visual{position:fixed;inset:0;width:100%;height:100%;display:block}
-#start{
- position:fixed;z-index:5;left:50%;bottom:7%;transform:translateX(-50%);
+#matrix,#visual{position:fixed;inset:0;width:100%;height:100%;display:block}
+#matrix{z-index:0}
+#visual{z-index:1;pointer-events:none}
+#start{position:fixed;z-index:3;left:50%;bottom:7%;transform:translateX(-50%);white-space:nowrap;
  padding:12px 20px;border:1px solid rgba(255,145,194,.85);border-radius:30px;
- background:rgba(22,3,14,.9);color:#ffe8f2;font:700 12px Arial,sans-serif;
- letter-spacing:1.2px;box-shadow:0 0 12px rgba(255,40,130,.35);
- white-space:nowrap
-}
+ background:rgba(22,3,14,.92);color:#ffe8f2;font:700 12px Arial,sans-serif;
+ letter-spacing:1.2px;box-shadow:0 0 12px rgba(255,40,130,.35)}
 #start.hidden{display:none}
 </style>
 </head>
 <body>
+<canvas id="matrix"></canvas>
 <canvas id="visual"></canvas>
 <button id="start">▶ TAP TO START SONG</button>
 <audio id="song" src="background.mp3" preload="none" loop></audio>
 <script>
 (()=>{
 'use strict';
-const canvas=document.getElementById('visual');
-const ctx=canvas.getContext('2d',{alpha:false});
+const matrixCanvas=document.getElementById('matrix');
+const visualCanvas=document.getElementById('visual');
+const m=matrixCanvas.getContext('2d',{alpha:false});
+const c=visualCanvas.getContext('2d');
 const audio=document.getElementById('song');
 const startButton=document.getElementById('start');
+
 const languages=[
  ['Ami tomake bhalobashi',-.58,-.77],['Te amo',-.84,-.28],
  ['Je t’aime',.77,-.40],['Ti amo',-.82,.28],
@@ -39,148 +41,158 @@ const languages=[
  ['I love you',.77,.62],['Eu te amo',-.77,.60],
  ['사랑해',.49,-.72],['我爱你',-.08,.74]
 ];
-let W=0,H=0,S=1,cx=0,cy=0,unit=1;
-let particles=[],matrix=[],lastFrame=0,lastMatrix=0,started=performance.now();
-let raf=0,visible=true;
+const glyphs='01アイウエオカキクケコサシスセソLOVE愛';
 const rand=(a,b)=>a+Math.random()*(b-a);
-function insideHeart(x,y){
- const a=x*x+y*y-1;
- return a*a*a-x*x*y*y*y<=0;
-}
-function makeHeartPoints(){
- particles=[];
- // Fixed, precomputed point cloud. The animation only moves/draws these points.
- const step=.027;
+const inHeart=(x,y)=>{const a=x*x+y*y-1;return a*a*a-x*x*y*y*y<=0};
+
+let W=0,H=0,D=1,cx=0,cy=0,unit=1;
+let matrixDrops=[],particleGroups=[[],[],[]],scanRows=[];
+let started=performance.now(),lastFrame=0,lastMatrix=0,visible=true;
+
+function resize(){
+ W=innerWidth;H=innerHeight;
+ // Render at a reduced backing resolution on phones; CSS keeps the original full-screen size.
+ D=Math.min(1,innerWidth<700?.62:.78);
+ for(const canvas of [matrixCanvas,visualCanvas]){
+  canvas.width=Math.max(1,Math.round(W*D));
+  canvas.height=Math.max(1,Math.round(H*D));
+ }
+ m.setTransform(1,0,0,1,0,0);
+ c.setTransform(1,0,0,1,0,0);
+ cx=W*D/2;cy=H*D*.49;
+ unit=Math.min(W*D*.34,H*D*.36);
+
+ // Matrix runs on its own layer at a low update rate.
+ matrixDrops=[];
+ const columns=Math.ceil(W/24);
+ for(let i=0;i<columns;i++)matrixDrops.push({x:i*24*D,y:rand(-H*D,0),speed:rand(.55,1.05)});
+
+ // Build the exact heart point cloud once, not during animation frames.
+ particleGroups=[[],[],[]];
+ const step=.034;
  for(let y=-1.02;y<=1.02;y+=step){
   for(let x=-1.08;x<=1.08;x+=step){
-   if(!insideHeart(x,y))continue;
-   particles.push({
-    x:x*unit,y:-y*unit,
-    delay:rand(0,1),
-    size:rand(.65,1.55),
-    phase:rand(0,Math.PI*2),
-    tone:Math.random()
-   });
+   if(!inHeart(x,y))continue;
+   const tone=Math.random();
+   const p={x:x*unit,y:-y*unit,delay:rand(0,1),size:rand(.7,1.35)};
+   particleGroups[tone>.93?0:tone>.58?1:2].push(p);
   }
  }
-}
-function resize(){
- const oldW=W,oldH=H;
- W=innerWidth;H=innerHeight;
- // Render below native device resolution to reduce mobile GPU fill cost.
- S=Math.min(1,(innerWidth<700?.72:.82),900/Math.max(W,H));
- canvas.width=Math.max(1,Math.round(W*S));
- canvas.height=Math.max(1,Math.round(H*S));
- canvas.style.width=W+'px';canvas.style.height=H+'px';
- ctx.setTransform(1,0,0,1,0,0);
- cx=W*S/2;cy=H*S*.49;
- unit=Math.min(W*S*.34,H*S*.36);
- matrix=[];
- const count=Math.ceil(W/21);
- for(let i=0;i<count;i++)matrix.push({x:i*21*S,y:rand(-H*S,0),speed:rand(.35,.85),char:Math.random()});
- makeHeartPoints();
+ // Precalculate scan-line spans once; no shape scans or square roots per frame.
+ scanRows=[];
+ for(let yy=-.98;yy<=.98;yy+=.045){
+  let left=1.2,right=-1.2;
+  for(let xx=-1.08;xx<=1.08;xx+=.012){
+   if(inHeart(xx,yy)){if(xx<left)left=xx;if(xx>right)right=xx}
+  }
+  if(left<right)scanRows.push({x:left*unit,y:-yy*unit,w:(right-left)*unit});
+ }
 }
 addEventListener('resize',resize,{passive:true});
 resize();
 
-const glyphs='01アイウエオカキクケコサシスセソLOVE愛';
 function drawMatrix(now){
- // Matrix trails update independently at a low cadence.
- if(now-lastMatrix<75)return;
+ if(now-lastMatrix<100)return;
  lastMatrix=now;
- ctx.fillStyle='rgba(3,1,6,.22)';
- ctx.fillRect(0,0,W*S,H*S);
- ctx.font=`${Math.max(8,10*S)}px monospace`;
- for(let i=0;i<matrix.length;i++){
-  const p=matrix[i];
-  ctx.fillStyle=(i%5===0)?'rgba(255,73,145,.48)':'rgba(164,24,82,.43)';
-  ctx.fillText(glyphs[(Math.random()*glyphs.length)|0],p.x,p.y);
-  p.y+=p.speed*2.1*S;
-  if(p.y>H*S+15)p.y=rand(-H*S*.35,-10);
+ m.fillStyle='rgba(3,1,6,.22)';
+ m.fillRect(0,0,matrixCanvas.width,matrixCanvas.height);
+ m.font=`${Math.max(8,11*D)}px monospace`;
+ for(let i=0;i<matrixDrops.length;i++){
+  const p=matrixDrops[i];
+  m.fillStyle=(i%5===0)?'rgba(255,73,145,.55)':'rgba(164,24,82,.48)';
+  m.fillText(glyphs[(Math.random()*glyphs.length)|0],p.x,p.y);
+  p.y+=p.speed*2.0*D;
+  if(p.y>H*D+18)p.y=rand(-H*D*.35,-8);
  }
 }
-function roundedProgress(v){return v<.5?2*v*v:1-Math.pow(-2*v+2,2)/2}
+function ease(v){return v<.5?2*v*v:1-Math.pow(-2*v+2,2)/2}
+
 function draw(now){
  const t=(now-started)/1000;
- // Keep background trails, but never run a full-resolution browser repaint.
- drawMatrix(now);
- const w=W*S,h=H*S;
- const introEnd=2.8,formStart=1.9,formEnd=5.4;
+ const formStart=1.9,formEnd=5.4;
  const forming=Math.max(0,Math.min(1,(t-formStart)/(formEnd-formStart)));
- const eased=roundedProgress(forming);
  const beat=1+Math.sin(t*2.35)*.009;
- const scale=unit*beat;
- // Soft central glow behind the heart.
+ c.clearRect(0,0,visualCanvas.width,visualCanvas.height);
+
+ // Soft glow is drawn only after the heart starts forming.
  if(t>formStart){
-  const glow=ctx.createRadialGradient(cx,cy,scale*.12,cx,cy,scale*1.55);
+  const glow=c.createRadialGradient(cx,cy,unit*.12,cx,cy,unit*1.5);
   glow.addColorStop(0,'rgba(255,35,120,.12)');
   glow.addColorStop(1,'rgba(255,20,100,0)');
-  ctx.fillStyle=glow;ctx.fillRect(cx-scale*1.7,cy-scale*1.7,scale*3.4,scale*3.4);
+  c.fillStyle=glow;
+  c.fillRect(cx-unit*1.6,cy-unit*1.6,unit*3.2,unit*3.2);
  }
- // Intro text dissolves into the same heart particle cloud.
- if(t<introEnd){
+
+ // Original two-line intro; it fades as its particles gather into the heart.
+ if(t<2.8){
   const fade=t<1.7?1:Math.max(0,1-(t-1.7)/1.1);
-  ctx.save();
-  ctx.textAlign='center';ctx.textBaseline='middle';
-  ctx.font=`bold ${Math.min(45*S,W*S*.12)}px Georgia,serif`;
-  ctx.shadowColor='#ff9ac8';ctx.shadowBlur=9*S;
-  ctx.fillStyle=`rgba(255,222,239,${fade})`;
-  ctx.fillText('I love',cx,cy-10*S);
-  ctx.fillText('you',cx,cy+28*S);
-  ctx.restore();
+  c.save();
+  c.textAlign='center';c.textBaseline='middle';
+  c.font=`bold ${Math.min(45*D,W*D*.12)}px Georgia,serif`;
+  c.shadowColor='#ff9ac8';c.shadowBlur=9*D;
+  c.fillStyle=`rgba(255,222,239,${fade})`;
+  c.fillText('I love',cx,cy-10*D);
+  c.fillText('you',cx,cy+28*D);
+  c.restore();
  }
+
  if(t>=formStart){
-  ctx.save();
-  ctx.translate(cx,cy);
-  ctx.scale(beat,beat);
-  // Draw the heart with a precomputed, restrained particle cloud.
-  for(let i=0;i<particles.length;i++){
-   const p=particles[i];
-   const appear=Math.max(0,Math.min(1,(forming-p.delay*.30)/.70));
-   if(appear<=0)continue;
-   const alpha=(.55+.30*Math.sin(t*2.2+p.phase))*appear;
-   ctx.globalAlpha=alpha;
-   ctx.fillStyle=p.tone>.93?'#ffe7f2':p.tone>.58?'#ff9bc5':'#d93478';
-   ctx.fillRect(p.x,p.y,p.size,Math.max(1,p.size*.8));
-  }
-  ctx.globalAlpha=1;
-  // Fine horizontal scan bands give the heart its original digital texture.
-  if(forming>.55){
-   ctx.fillStyle='rgba(255,173,211,.16)';
-   for(let y=-unit*.98;y<unit*.98;y+=Math.max(2,2.7*S)){
-    const yy=y/unit;
-    let xx=Math.sqrt(Math.max(0,1-Math.abs(yy)));
-    let width=unit*xx*1.55;
-    if(width>1)ctx.fillRect(-width/2,y,width,Math.max(.65,S));
+  c.save();
+  c.translate(cx,cy);
+  c.scale(beat,beat);
+
+  // Draw particles in three color batches to reduce canvas state changes.
+  const reveal=Math.max(0,Math.min(1,(forming-.0)/1));
+  const colors=['#ffe7f2','#ff9bc5','#d93478'];
+  for(let g=0;g<3;g++){
+   c.fillStyle=colors[g];
+   c.globalAlpha=g===0?.92:g===1?.82:.72;
+   const group=particleGroups[g];
+   for(let i=0;i<group.length;i++){
+    const p=group[i];
+    if(p.delay*.30>reveal)continue;
+    c.fillRect(p.x,p.y,p.size,Math.max(1,p.size*.8));
    }
   }
-  // Language labels appear around the heart after its shape is formed.
+  c.globalAlpha=1;
+
+  // Original horizontal digital scan texture, using cached line spans.
+  if(forming>.55){
+   c.fillStyle='rgba(255,173,211,.18)';
+   for(let i=0;i<scanRows.length;i++){
+    const q=scanRows[i];
+    c.fillRect(q.x,q.y,q.w,Math.max(.7,D));
+   }
+  }
+
+  // Languages appear progressively around the completed heart.
   if(t>5.0){
    const alpha=Math.min(1,(t-5)/1.2);
-   ctx.globalAlpha=alpha;
-   ctx.textAlign='center';ctx.textBaseline='middle';
-   ctx.font=`bold ${Math.max(6,7.2*S)}px monospace`;
-   ctx.shadowColor='#ff6fa9';ctx.shadowBlur=3*S;
+   c.globalAlpha=alpha;
+   c.textAlign='center';c.textBaseline='middle';
+   c.font=`bold ${Math.max(6,7.2*D)}px monospace`;
+   c.shadowColor='#ff6fa9';c.shadowBlur=3*D;
    for(let i=0;i<languages.length;i++){
     const item=languages[i];
-    ctx.fillStyle=i%2?'#ffd1e4':'#ff9dc7';
-    ctx.fillText(item[0],item[1]*unit*1.35,item[2]*unit,unit*.82);
+    c.fillStyle=i%2?'#ffd1e4':'#ff9dc7';
+    c.fillText(item[0],item[1]*unit*1.35,item[2]*unit,unit*.82);
    }
-   // Central title stays prominent, matching the reference animation.
-   ctx.font=`bold ${Math.min(36*S,W*S*.095)}px Georgia,serif`;
-   ctx.shadowBlur=8*S;ctx.fillStyle='#fff0f7';
-   ctx.fillText('I love',0,unit*.015,unit*1.15);
-   ctx.fillText('you',0,unit*.30,unit*1.15);
-   ctx.globalAlpha=1;
+   c.font=`bold ${Math.min(36*D,W*D*.095)}px Georgia,serif`;
+   c.shadowBlur=8*D;c.fillStyle='#fff0f7';
+   c.fillText('I love',0,unit*.015,unit*1.15);
+   c.fillText('you',0,unit*.30,unit*1.15);
+   c.globalAlpha=1;
   }
-  ctx.restore();
+  c.restore();
  }
 }
 function frame(now){
- raf=requestAnimationFrame(frame);
+ requestAnimationFrame(frame);
  if(!visible)return;
- if(now-lastFrame<32)return; // cap animation redraw to about 30fps
+ // Cap the heart scene at 24fps; matrix is updated separately at 10fps.
+ if(now-lastFrame<41.6)return;
  lastFrame=now;
+ drawMatrix(now);
  draw(now);
 }
 document.addEventListener('visibilitychange',()=>{
@@ -191,8 +203,8 @@ startButton.addEventListener('click',async()=>{
  try{await audio.play();startButton.classList.add('hidden')}
  catch(e){startButton.textContent='▶ TAP AGAIN TO PLAY SONG'}
 });
-ctx.fillStyle='#030106';ctx.fillRect(0,0,canvas.width,canvas.height);
-raf=requestAnimationFrame(frame);
+m.fillStyle='#030106';m.fillRect(0,0,matrixCanvas.width,matrixCanvas.height);
+requestAnimationFrame(frame);
 })();
 </script>
 </body>
