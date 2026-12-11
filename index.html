@@ -1,75 +1,75 @@
 <!doctype html>
-<html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<meta name="theme-color" content="#030104"><title>I Love You</title>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#030104">
+<title>I Love You</title>
 <style>
-*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#030104}
-canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
-#start{position:fixed;z-index:2;left:50%;bottom:6%;transform:translateX(-50%);border:1px solid #ff9bc4;background:#180610;color:#ffe5ef;padding:12px 18px;border-radius:24px;font:bold 12px Arial;letter-spacing:1px}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#030104}
+#scene{position:fixed;inset:0;overflow:hidden;background:#030104;isolation:isolate}
+#rain{position:absolute;inset:-30% 0;opacity:.42;
+ background:repeating-linear-gradient(90deg,transparent 0 22px,rgba(255,35,112,.12) 23px,transparent 24px 34px),
+ repeating-linear-gradient(180deg,transparent 0 18px,rgba(255,55,130,.17) 19px,transparent 20px 31px);
+ mask-image:linear-gradient(to bottom,transparent,#000 15%,#000 85%,transparent);
+ animation:rainmove 8s linear infinite;will-change:transform}
+#rain:after{content:"01  LOVE  愛  01  ♥  01  LOVE  愛";position:absolute;inset:0;color:rgba(255,80,150,.25);
+ font:10px/28px monospace;letter-spacing:8px;overflow:hidden;word-break:break-all}
+@keyframes rainmove{from{transform:translateY(-5%)}to{transform:translateY(5%)}}
+#intro{position:absolute;left:0;right:0;top:47%;transform:translateY(-50%);text-align:center;
+ color:#ffe5ef;font:bold clamp(34px,12vw,54px) Arial,sans-serif;text-shadow:0 0 8px #ff4d98,0 0 22px #e91e70;
+ opacity:0;animation:intro 3.2s ease forwards}
+@keyframes intro{0%{opacity:0;transform:translateY(-50%) scale(.75)}25%,65%{opacity:1;transform:translateY(-50%) scale(1)}100%{opacity:0;transform:translateY(-50%) scale(1.12)}}
+#heartwrap{position:absolute;left:50%;top:48%;width:min(78vw,390px);aspect-ratio:1;transform:translate(-50%,-50%) scale(.72);
+ opacity:0;animation:heartin 1.8s cubic-bezier(.2,.8,.2,1) 2.7s forwards, pulse 2.8s ease-in-out 4.5s infinite}
+#heartpic{width:100%;height:100%;display:block}
+@keyframes heartin{to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
+@keyframes pulse{0%,100%{filter:drop-shadow(0 0 5px #ff347d);transform:translate(-50%,-50%) scale(1)}
+50%{filter:drop-shadow(0 0 13px #ff347d);transform:translate(-50%,-50%) scale(1.025)}}
+#start{position:absolute;z-index:5;left:50%;bottom:6%;transform:translateX(-50%);white-space:nowrap;
+ border:1px solid #ff9bc4;background:#180610;color:#ffe5ef;padding:12px 18px;border-radius:24px;
+ font:bold 12px Arial;letter-spacing:1px;box-shadow:0 0 12px #ff287766}
 #start.hide{display:none}
-</style></head><body>
-<canvas id="screen"></canvas>
-<button id="start">▶ TAP TO START SONG</button>
+@media(prefers-reduced-motion:reduce){#rain{animation:none}#intro{animation:none;opacity:1}#heartwrap{animation:none;opacity:1;transform:translate(-50%,-50%)}}
+</style>
+</head>
+<body>
+<div id="scene">
+ <div id="rain"></div>
+ <div id="intro">I Love You</div>
+ <div id="heartwrap"><canvas id="heartpic"></canvas></div>
+ <button id="start">▶ TAP TO START SONG</button>
+</div>
 <audio id="song" src="background.mp3" preload="none" loop></audio>
 <script>
 (()=>{
-const cv=document.getElementById('screen'),ctx=cv.getContext('2d',{alpha:false});
-const btn=document.getElementById('start'),audio=document.getElementById('song');
-let w=0,h=0,dpr=1,heart=[],rain=[],last=0,frame=0,started=performance.now();
-const langs=['I love you','Te amo','Je t’aime','Ti amo','愛してる','Ich liebe dich','Я тебя люблю','Ami tomake bhalobashi'];
-function inside(x,y){return (x*x+y*y-1)**3-x*x*y*y*y<=0}
-function resize(){
- w=innerWidth;h=innerHeight;dpr=Math.min(devicePixelRatio||1,.7);
- cv.width=Math.floor(w*dpr);cv.height=Math.floor(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);
- let sc=Math.min(w*.36,h*.36);heart=[];
- // Sparse, fixed particles: calculated only once on resize.
- for(let y=-1.08;y<=1.08;y+=.075)for(let x=-1.08;x<=1.08;x+=.075)if(inside(x,y))heart.push({x:x*sc,y:-y*sc,k:Math.random(),r:1+Math.random()});
- rain=Array.from({length:Math.ceil(w/34)},()=>Math.random()*h);
-}
-addEventListener('resize',resize);resize();
-function draw(now){
- requestAnimationFrame(draw);
- if(now-last<50)return; // cap work to 20 fps on slower phones
- last=now;frame++;
- const t=(now-started)/1000,cx=w/2,cy=h*.48,sc=Math.min(w*.36,h*.36);
- ctx.fillStyle='#030104';ctx.fillRect(0,0,w,h);
- // Lightweight matrix rain, updated only on alternate frames.
- if(frame%2===0){
-  ctx.font='10px monospace';
-  for(let i=0;i<rain.length;i++){
-   let y=rain[i];ctx.fillStyle=i%5===0?'#a52b5c':'#4c102d';
-   ctx.fillText('01愛'[Math.floor(Math.random()*3)],i*34,y);
-   rain[i]=y>h?0:y+8;
-  }
- }
- // Opening title
- if(t<2.7){
-  ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';
-  ctx.font='bold '+Math.min(48,w*.12)+'px Arial';ctx.shadowColor='#ff65a8';ctx.shadowBlur=10;
-  ctx.fillStyle='#ffe1ed';ctx.globalAlpha=Math.min(1,.35+t*.6);ctx.fillText('I Love You',cx,cy);ctx.restore();
- }
- // Heart assembles, then gently pulses.
- const p=Math.max(0,Math.min(1,(t-1)/3.5));
- if(p>0){
-  const pulse=1+Math.sin(t*2.2)*.012;
-  ctx.save();ctx.translate(cx,cy);ctx.scale(pulse,pulse);
-  for(let i=0;i<heart.length;i++){
-   const q=heart[i];if(q.k>p)continue;
-   ctx.globalAlpha=.65+.3*Math.sin(t*2+i*.2);
-   ctx.fillStyle=q.k>.82?'#ffe5ef':(q.k>.4?'#ff77ad':'#d72c70');
-   ctx.fillRect(q.x,q.y,q.r,1.5);
+ const canvas=document.getElementById('heartpic'),ctx=canvas.getContext('2d');
+ const words=['I love you','Te amo','Je t’aime','Ti amo','愛してる','Ich liebe dich','Я тебя люблю','Ami tomake bhalobashi'];
+ function heart(x,y){return (x*x+y*y-1)**3-x*x*y*y*y<=0}
+ function paint(){
+  const box=canvas.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,1);
+  const size=Math.max(240,Math.floor(box.width*d));canvas.width=size;canvas.height=size;
+  const s=size*.43,cx=size/2,cy=size/2;
+  // One-time drawing only: no per-frame JavaScript or particle calculations.
+  for(let y=-1.08;y<=1.08;y+=.025){
+   for(let x=-1.08;x<=1.08;x+=.025){
+    if(!heart(x,y))continue;
+    const v=Math.random(),px=cx+x*s,py=cy-y*s;
+    ctx.fillStyle=v>.91?'#ffe5ef':v>.48?'#ff77ad':'#d72c70';
+    ctx.globalAlpha=.65+Math.random()*.35;
+    ctx.fillRect(px,py,1.7,1.7);
+   }
   }
   ctx.globalAlpha=1;
-  if(t>4.6){
-   ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold '+Math.max(8,w*.017)+'px monospace';
-   langs.forEach((v,i)=>{ctx.fillStyle=i%2?'#ffb4d1':'#ffe5ef';ctx.fillText(v,0,(-.62+i*.16)*sc,sc*1.55)});
-   ctx.font='bold '+Math.min(34,w*.085)+'px Arial';ctx.shadowColor='#ff438e';ctx.shadowBlur=8;ctx.fillStyle='#fff0f6';
-   ctx.fillText('I Love You',0,.08*sc,sc*1.4);
-  }
-  ctx.restore();
+  ctx.textAlign='center';ctx.textBaseline='middle';
+  words.forEach((w,i)=>{ctx.fillStyle=i%2?'#ffb4d1':'#ffe5ef';ctx.font='bold '+Math.max(8,size*.025)+'px monospace';ctx.fillText(w,cx,cy-s*.60+i*s*.145,size*.72)});
+  ctx.font='bold '+Math.max(20,size*.085)+'px Arial';ctx.shadowColor='#ff438e';ctx.shadowBlur=7;ctx.fillStyle='#fff0f6';
+  ctx.fillText('I Love You',cx,cy+s*.08,size*.72);
  }
-}
-requestAnimationFrame(draw);
-btn.addEventListener('click',async()=>{try{await audio.play();btn.classList.add('hide')}catch(e){btn.textContent='TAP AGAIN TO PLAY SONG'}});
+ if('requestIdleCallback'in window)requestIdleCallback(paint,{timeout:500});else setTimeout(paint,80);
+ const song=document.getElementById('song'),btn=document.getElementById('start');
+ btn.addEventListener('click',async()=>{try{await song.play();btn.classList.add('hide')}catch(e){btn.textContent='TAP AGAIN TO PLAY SONG'}});
 })();
-</script></body></html>
+</script>
+</body></html>
